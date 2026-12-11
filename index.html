@@ -124,6 +124,7 @@ tr.tbd td{background:var(--tbd)}tr.no td{background:var(--no);color:var(--mute)}
 .tw h3 .tl{display:flex;align-items:center}
 .grip{min-height:36px;width:32px;padding:0;border:0;background:none;color:var(--mute);font-size:20px;line-height:1;cursor:grab;touch-action:none;user-select:none;flex:none}.grip:hover{color:var(--ink)}.tw h3 .grip{margin-right:6px}
 td.gc{width:36px;padding-right:0}
+table.lib tbody:empty::after{content:'拖曳項目到這裡';display:block;padding:14px;color:var(--mute);font-size:13px}
 .dragging{opacity:.92;box-shadow:0 8px 24px rgba(0,0,0,.25);position:relative;z-index:5;background:var(--panel)}tr.dragging td{background:var(--panel)}
 body.dragmode,body.dragmode *{cursor:grabbing!important;user-select:none}
 #itemsWrap.fold .tw .scroll{display:none}#itemsWrap.fold .tw h3{border-bottom:0}
@@ -184,7 +185,7 @@ tr.flash td{animation:fl 1.6s ease-out}@keyframes fl{0%,40%{background:color-mix
 
 
 <section class="view" id="v-lib">
-  <div class="vh"><div><h2>單價庫（成本）</h2><p>北部／中部兩套工班成本單價。每一格都能直接改，✕ 可刪除項目，修改會自動儲存。改過的單價只會套用到之後新加入、或按「重新套用單價」的工項。</p></div>
+  <div class="vh"><div><h2>單價庫（成本）</h2><p>北部／中部兩套工班成本單價。每一格都能直接改，✕ 可刪除項目，按住 ≡ 可拖曳排序或拖到其他工種，修改會自動儲存。改過的單價只會套用到之後新加入、或按「重新套用單價」的工項。</p></div>
   <div class="acts"><span class="small mute" id="libSt">修改後自動儲存</span><button id="libReset">還原預設</button></div></div>
   <div class="card"><h3 style="font-size:16px;margin-bottom:6px">每坪成本參考區間（覆核用）</h3><p class="note" style="margin:0 0 12px">單位：萬元／室內實坪，工程成本。建議用公司過去完工案件的實際數字來設定。</p><div class="fields" id="rgForm"></div></div>
   <div id="libWrap"></div>
@@ -244,7 +245,7 @@ try{localStorage.removeItem('gabo-mk')}catch(e){}
 let PR=LS.get('gabo-prices',{ov:{},custom:[]});
 const RGD={presale:[5.3,8],new:[5.3,8],shell:[8,12],used:[10,13.3],old:[10,13.3]},RGN={presale:'預售屋客變',new:'新成屋',shell:'毛胚屋',used:'中古屋',old:'老屋 30年以上'};
 const RG=()=>({...RGD,...(PR.rg2||{})});
-const lib=()=>BASE.concat(PR.custom||[]).filter(x=>!(PR.del||[]).includes(x.id)).map(x=>{const o=PR.ov&&PR.ov[x.id];if(!o)return x;const y={...x};['name','unit','r','note'].forEach(k=>{if(o[k]!=null)y[k]=o[k]});return y});
+const lib=()=>{const ord=PR.order||[];return BASE.concat(PR.custom||[]).filter(x=>!(PR.del||[]).includes(x.id)).map((x,i)=>{const o=PR.ov&&PR.ov[x.id];const y={...x,_i:i};if(o)['name','unit','r','note','t'].forEach(k=>{if(o[k]!=null)y[k]=o[k]});const k=ord.indexOf(x.id);y._o=k<0?1e6+i:k;return y}).sort((a,b)=>a._o-b._o)};
 const L=id=>lib().find(x=>x.id===id);
 const price=(id,reg)=>{const o=PR.ov&&PR.ov[id];if(o&&o[reg]!=null&&o[reg]!=='')return +o[reg];const x=L(id);return x?+x[reg]:0};
 
@@ -340,7 +341,9 @@ function commitTrades(){const vis=[...$$('#itemsWrap .tw')].map(x=>x.dataset.t),
 function commitRows(tb){const us=[...tb.children].map(r=>r.dataset.u),set=new Set(us);const moved=us.map(u=>E.items.find(i=>i.u===u));E.items=E.items.filter(i=>!set.has(i.u)).concat(moved);touch()}
 let drag=null;
 function sibsOf(d){return [...d.box.children].filter(c=>c!==d.el&&(d.kind==='row'||c.classList.contains('tw')))}
-function place(d,y){for(const c of sibsOf(d)){const r=c.getBoundingClientRect();if(y<r.top+r.height/2){if(d.el.nextElementSibling!==c)d.box.insertBefore(d.el,c);return}}if(d.box.lastElementChild!==d.el)d.box.appendChild(d.el)}
+function placeLib(d,y){for(const tb of $$('#libWrap tbody')){const r=tb.closest('table').getBoundingClientRect();if(y<r.top||y>r.bottom)continue;for(const c of [...tb.children].filter(c=>c!==d.el)){const q=c.getBoundingClientRect();if(y<q.top+q.height/2){if(d.el.nextElementSibling!==c)tb.insertBefore(d.el,c);return}}if(tb.lastElementChild!==d.el)tb.appendChild(d.el);return}}
+function commitLib(){const ord=[];$$('#libWrap tbody').forEach(tb=>{const t=tb.dataset.t;[...tb.children].forEach(r=>{const id=r.dataset.id;ord.push(id);const c=PR.custom.find(x=>x.id===id);if(c)c.t=t;else{const b=BASE.find(x=>x.id===id);if(b&&b.t!==t){PR.ov[id]=PR.ov[id]||{};PR.ov[id].t=t}else if(PR.ov[id]&&PR.ov[id].t){delete PR.ov[id].t}}})});PR.order=ord;savePrices();fillAddSel()}
+function place(d,y){if(d.kind==='lib')return placeLib(d,y);for(const c of sibsOf(d)){const r=c.getBoundingClientRect();if(y<r.top+r.height/2){if(d.el.nextElementSibling!==c)d.box.insertBefore(d.el,c);return}}if(d.box.lastElementChild!==d.el)d.box.appendChild(d.el)}
 let scr=0;function autoScroll(){if(!drag)return;const y=drag.y,m=70;const v=y<m?-(m-y)/4:y>innerHeight-m?(y-innerHeight+m)/4:0;if(v){scrollBy(0,v);place(drag,y)}scr=requestAnimationFrame(autoScroll)}
 $('#itemsWrap').addEventListener('pointerdown',e=>{
   const h=e.target.closest('.grip');if(!h||e.button>0)return;e.preventDefault();
@@ -352,8 +355,13 @@ $('#itemsWrap').addEventListener('pointerdown',e=>{
 });
 addEventListener('pointermove',e=>{if(!drag)return;drag.y=e.clientY;place(drag,e.clientY)});
 function endDrag(){if(!drag)return;cancelAnimationFrame(scr);const d=drag;drag=null;d.el.classList.remove('dragging');document.body.classList.remove('dragmode');
-  if(d.kind==='row')commitRows(d.box);else{const top=d.el.getBoundingClientRect().top;$('#itemsWrap').classList.remove('fold');commitTrades();scrollBy(0,d.el.getBoundingClientRect().top-top)}}
+  if(d.kind==='lib'){commitLib();renderLib()}else if(d.kind==='row')commitRows(d.box);else{const top=d.el.getBoundingClientRect().top;$('#itemsWrap').classList.remove('fold');commitTrades();scrollBy(0,d.el.getBoundingClientRect().top-top)}}
 addEventListener('pointerup',endDrag);addEventListener('pointercancel',endDrag);
+$('#libWrap').addEventListener('pointerdown',e=>{const h=e.target.closest('.grip');if(!h||e.button>0)return;e.preventDefault();const el=h.closest('tr');drag={kind:'lib',el,box:el.parentElement,y:e.clientY,h};el.classList.add('dragging');document.body.classList.add('dragmode');try{h.setPointerCapture(e.pointerId)}catch(er){}scr=requestAnimationFrame(autoScroll)});
+$('#libWrap').addEventListener('keydown',e=>{const h=e.target.closest('.grip');if(!h||(e.key!=='ArrowUp'&&e.key!=='ArrowDown'))return;e.preventDefault();const el=h.closest('tr'),id=el.dataset.id,tb=el.parentElement,tbs=$$('#libWrap tbody'),k=tbs.indexOf(tb);
+  if(e.key==='ArrowUp'){if(el.previousElementSibling)tb.insertBefore(el,el.previousElementSibling);else if(k>0)tbs[k-1].appendChild(el)}
+  else{if(el.nextElementSibling)tb.insertBefore(el.nextElementSibling,el);else if(k<tbs.length-1)tbs[k+1].insertBefore(el,tbs[k+1].firstChild)}
+  commitLib();renderLib();const g=$(`#libWrap tr[data-id="${id}"] .grip`);if(g){g.focus();g.closest('tr').scrollIntoView({block:'nearest'})}});
 $('#itemsWrap').addEventListener('keydown',e=>{
   const h=e.target.closest('.grip');if(!h||(e.key!=='ArrowUp'&&e.key!=='ArrowDown'))return;e.preventDefault();
   const el=h.dataset.grip==='row'?h.closest('tr'):h.closest('.tw'),box=el.parentElement;
@@ -517,7 +525,7 @@ $('#copyTsv').onclick=()=>{const its=crewItems();copy(['項次\t工項\t單位\t
 /* ---------- 單價庫 ---------- */
 function renderLib(){
   const rg=RG();$('#rgForm').innerHTML=Object.keys(RGN).map(k=>`<div class="f"><label>${RGN[k]}</label><div class="u"><input data-rg="${k}" data-i="0" type="number" step="0.1" inputmode="decimal" value="${rg[k][0]}" aria-label="${RGN[k]}下限"><span>–</span><input data-rg="${k}" data-i="1" type="number" step="0.1" inputmode="decimal" value="${rg[k][1]}" aria-label="${RGN[k]}上限"><span>萬</span></div></div>`).join('');
-  $('#libWrap').innerHTML=TR.map(([t,n])=>{const its=lib().filter(x=>x.t===t);return `<div class="tw"><h3><span>${n}</span><span class="small mute">${its.length} 項</span></h3><div class="scroll"><table class="stack lib"><thead><tr><th>項目</th><th>單位</th><th>北部</th><th>中部</th><th>市場行情</th><th>備註</th><th></th></tr></thead><tbody>${its.map(x=>`<tr data-id="${esc(x.id)}"><td><input data-lf="name" value="${esc(x.name)}" style="min-width:220px"></td><td><input data-lf="unit" value="${esc(x.unit)}" style="width:60px;text-align:center"></td><td class="p"><input data-lp="N" type="number" step="any" inputmode="decimal" value="${price(x.id,'N')}"></td><td class="p"><input data-lp="C" type="number" step="any" inputmode="decimal" value="${price(x.id,'C')}"></td><td><input data-lf="r" value="${esc(x.r||'')}" placeholder="—" style="min-width:170px"></td><td><input data-lf="note" value="${esc(x.note||'')}" style="min-width:120px"></td><td><button class="x" data-ldel="${esc(x.id)}" aria-label="刪除${esc(x.name)}">✕</button></td></tr>`).join('')}</tbody></table></div></div>`}).join('');
+  $('#libWrap').innerHTML=TR.map(([t,n])=>{const its=lib().filter(x=>x.t===t);return `<div class="tw"><h3><span>${n}</span><span class="small mute">${its.length} 項</span></h3><div class="scroll"><table class="stack lib"><thead><tr><th></th><th>項目</th><th>單位</th><th>北部</th><th>中部</th><th>市場行情</th><th>備註</th><th></th></tr></thead><tbody data-t="${t}">${its.map(x=>`<tr data-id="${esc(x.id)}"><td class="gc"><button class="grip" data-grip="lib" aria-label="拖曳排序（可用上下鍵）" title="拖曳排序，可拖到其他工種">≡</button></td><td><input data-lf="name" value="${esc(x.name)}" style="min-width:220px"></td><td><input data-lf="unit" value="${esc(x.unit)}" style="width:60px;text-align:center"></td><td class="p"><input data-lp="N" type="number" step="any" inputmode="decimal" value="${price(x.id,'N')}"></td><td class="p"><input data-lp="C" type="number" step="any" inputmode="decimal" value="${price(x.id,'C')}"></td><td><input data-lf="r" value="${esc(x.r||'')}" placeholder="—" style="min-width:170px"></td><td><input data-lf="note" value="${esc(x.note||'')}" style="min-width:120px"></td><td><button class="x" data-ldel="${esc(x.id)}" aria-label="刪除${esc(x.name)}">✕</button></td></tr>`).join('')}</tbody></table></div></div>`}).join('');
   $('#libNew').innerHTML=`<div class="f"><label for="ln_t">工種</label><select id="ln_t">${TR.map(([t,n])=>`<option value="${t}">${n}</option>`).join('')}</select></div><div class="f"><label for="ln_n">項目名稱</label><input id="ln_n"></div><div class="f"><label for="ln_u">單位</label><input id="ln_u" value="式"></div><div class="f"><label for="ln_N">北部單價</label><input id="ln_N" type="number" inputmode="decimal"></div><div class="f"><label for="ln_C">中部單價</label><input id="ln_C" type="number" inputmode="decimal"></div><div class="f"><label for="ln_r">市場行情</label><input id="ln_r"></div><div class="f"><label for="ln_note">備註</label><input id="ln_note"></div>`;
 }
 $('#rgForm').addEventListener('change',e=>{const k=e.target.dataset.rg;if(!k)return;PR.rg2=PR.rg2||{};const v=[...RG()[k]];v[+e.target.dataset.i]=+e.target.value||0;PR.rg2[k]=v;savePrices();summary()});
@@ -535,7 +543,7 @@ $('#libWrap').addEventListener('click',e=>{
   delete PR.ov[id];savePrices();renderLib();fillAddSel();
 });
 $('#libAdd').onclick=()=>{const n=$('#ln_n').value.trim();if(!n){$('#ln_n').focus();return}const N=+$('#ln_N').value||0;PR.custom.push({id:'c_'+uid(),t:$('#ln_t').value,name:n,unit:$('#ln_u').value||'式',N,C:+$('#ln_C').value||N,r:$('#ln_r').value,note:$('#ln_note').value});savePrices();renderLib();fillAddSel()};
-$('#libReset').onclick=()=>{const b=$('#libReset');if(b.dataset.sure){PR={ov:{},custom:PR.custom,del:[],rg2:PR.rg2};savePrices();renderLib();b.textContent='還原預設';delete b.dataset.sure}else{b.dataset.sure=1;b.textContent='再按一次確認：預設項目的名稱、單價會復原，刪掉的預設項目會回來（自訂項目保留）'}};
+$('#libReset').onclick=()=>{const b=$('#libReset');if(b.dataset.sure){PR={ov:{},custom:PR.custom,del:[],rg2:PR.rg2,order:null};savePrices();renderLib();b.textContent='還原預設';delete b.dataset.sure}else{b.dataset.sure=1;b.textContent='再按一次確認：預設項目的名稱、單價會復原，刪掉的預設項目會回來（自訂項目保留）'}};
 
 /* ---------- 儲存 ---------- */
 let db=null,cases=[];
@@ -609,7 +617,7 @@ renderAll();st('本機模式');listCases();
     }catch(e){await firebase.auth().signOut();showLogin(authMsg(e));return}
     $('#login').hidden=true;$('#outBtn').hidden=false;db=fs;st('連線中…');
     try{const s=await db.doc('costConfig/prices').get();st('已同步');
-      if(s.exists&&!s.metadata.fromCache){const d=s.data();PR={ov:{...(d.ov||{})},custom:[...(d.custom||[])],del:[...(d.del||[])],rg2:d.rg2||undefined};LS.set('gabo-prices',PR);fillAddSel();renderAll()}
+      if(s.exists&&!s.metadata.fromCache){const d=s.data();PR={ov:{...(d.ov||{})},custom:[...(d.custom||[])],del:[...(d.del||[])],rg2:d.rg2||undefined,order:d.order||null};LS.set('gabo-prices',PR);fillAddSel();renderAll()}
       listCases();
     }catch(e){st(authMsg(e));db=null}
   }
