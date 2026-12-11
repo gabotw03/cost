@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gabo 工程成本估算</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="x" content="室內裝修工程成本估算工具：先回答屋況、拆除、管線、衛浴、隔間、門窗、地坪、油漆、櫃體等問題，自動產生各工種工項與數量，依北部或中部單價計算成本。內含漏項覆核檢查、給工班的發包單與可編輯單價庫，像一台精密量測儀器般的工作台。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 工地現場用的精密儀器，冷靜、準確、不囉嗦
+   IDEA: 一台估價量測儀：上方讀數（總成本、每坪），下方是操作面板
+   PICTURE: 頂部大讀數＋工種比例刻度尺，就是整個案子的形狀
+   COLOUR and TYPE: 鋁灰底、黑字、橘色指針；Geist＋Noto Sans TC
+   LAYOUT: 讀數列置頂，分頁標籤，單欄工作區，手機堆疊 */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f6f6f7,#1d1f22);--ink:light-dark(#111214,#eceef0);--mute:light-dark(#5d6168,#9a9fa6);--line:light-dark(#cfd1d5,#33363b);--acc:#ff4f00;--ok:light-dark(#1f7a4a,#5fd39a);--warn:light-dark(#b26a00,#f2b14a);--err:light-dark(#c42b1c,#ff7a6b);--tbd:light-dark(#fff3c4,#4a3d0a);--no:light-dark(#e2e3e5,#2a2c30)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,"Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.15;text-wrap:balance}
+button,input,select{font:inherit;color:inherit}
+button{min-height:40px;padding:0 14px;border:1px solid var(--line);background:var(--panel);border-radius:8px;cursor:pointer}
+button:hover{border-color:var(--ink)}button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}button.acc{background:var(--acc);border-color:var(--acc);color:#fff}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input,select{min-height:40px;font-size:16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px;width:100%}
+.scroll{overflow-x:auto}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mute{color:var(--mute)}.small{font-size:13px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.top{background:#0f1012;color:#eceef0;padding:18px max(4vw,16px) 0}
+.top .row1{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;justify-content:space-between}
+.top h1{font-size:15px;font-weight:500;color:#9a9fa6}.top h1 b{color:#fff;font-weight:700}
+.read{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr));gap:18px;padding:14px 0 10px;align-items:end}
+.read .big{font-size:clamp(34px,6vw,56px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.read .lab{font-size:13px;color:#9a9fa6}
+.read .v{font-size:22px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;background:var(--acc);color:#fff;font-size:13px;font-weight:700}
+.scale{position:relative;height:44px;margin:6px 0 0;display:flex;border-top:1px solid #33363b}
+.scale div{height:100%;border-right:1px solid #0f1012;position:relative;overflow:hidden;transition:flex-basis .4s}
+.scale span{position:absolute;left:6px;top:6px;font-size:12px;white-space:nowrap;color:#0f1012;font-weight:700}
+.tabs{display:flex;gap:2px;overflow-x:auto;margin-top:14px}
+.tabs a{flex:none;padding:12px 16px;color:#9a9fa6;text-decoration:none;border-radius:8px 8px 0 0;font-weight:500;white-space:nowrap}
+.tabs a.on{background:var(--bg);color:var(--ink)}
+.tabs a .b[hidden]{display:none}.tabs a .b{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:99px;background:var(--err);color:#fff;font-size:12px;text-align:center}
+@media(max-width:700px){.read{grid-template-columns:repeat(2,minmax(0,1fr))}.read>div:first-child{grid-column:1/-1}}
+</style>
+<style>
+.login{position:fixed;inset:0;z-index:50;background:#0f1012;display:flex;align-items:center;justify-content:center;padding:20px}
+.login[hidden]{display:none}
+.lbox{background:var(--panel);width:100%;max-width:380px;border-radius:16px;padding:26px}
+.lbox h2{font-size:24px}.lbox>p{color:var(--mute);margin:6px 0 18px;font-size:14px}
+.lbox .f{display:block;margin-bottom:12px}.lbox .f span{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
+.lerr{color:var(--err);min-height:1.4em;font-size:14px;margin:0 0 10px}
+</style>
+<div class="login" id="login"><form class="lbox" id="lform">
+  <h2>Gabo 工程成本估算</h2><p>用案件看板的帳號登入</p>
+  <label class="f"><span>用戶名稱</span><input id="l_name" autocomplete="username" required></label>
+  <label class="f"><span>密碼</span><input id="l_pw" type="password" autocomplete="current-password" required></label>
+  <p class="lerr" id="l_err">連線中…</p><button class="pri" id="l_btn" style="width:100%" disabled>登入</button>
+</form></div>
+<header class="top">
+  <div class="row1"><h1><b>Gabo 工程成本估算</b>　金額皆為成本（未稅）</h1><span style="display:flex;gap:12px;align-items:center"><span id="saveSt" class="small" style="color:#9a9fa6">讀取中…</span><button id="outBtn" hidden style="min-height:32px;background:transparent;color:#eceef0;border-color:#3a3d42;font-size:13px">登出</button></span></div>
+  <div class="read">
+    <div><div class="lab"><span id="rName">未命名案件</span>　<span id="rReg" class="pill">北部</span></div><div class="big" id="rTotal">0</div><div class="lab">工程成本合計（不含「不做」項目）</div></div>
+    <div><div class="lab">每坪成本</div><div class="v" id="rPing">—</div></div>
+    <div><div class="lab">待確認項目</div><div class="v" id="rTbd">0</div></div>
+    <div><div class="lab">覆核：缺項／提醒</div><div class="v" id="rChk">0 / 0</div></div>
+  </div>
+  <div class="scale" id="scale" aria-label="工種成本比例"></div>
+  <nav class="tabs" id="tabs">
+    <a href="#q">① 前置問卷</a><a href="#items">② 估價明細</a><a href="#check">③ 覆核檢查<span class="b" id="tabErr" hidden></span></a><a href="#crew">④ 工班發包單</a><a href="#lib">⑤ 單價庫</a><a href="#cases">⑥ 案件</a>
+  </nav>
+</header>
+
+<style>
+main{max-width:1240px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px) 80px}
+.view{display:none}.view.on{display:block}
+.vh{display:flex;flex-wrap:wrap;gap:10px;align-items:end;justify-content:space-between;margin-bottom:18px}
+.vh h2{font-size:clamp(24px,3.2vw,34px)}.vh p{margin:4px 0 0;color:var(--mute);max-width:68ch}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
+.grp h3{font-size:17px;margin-bottom:12px}
+.fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px 18px}
+.f label{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
+.f .u{display:flex;align-items:center;gap:6px}.f .u span{color:var(--mute);font-size:14px;white-space:nowrap}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg input{position:absolute;opacity:0;width:1px;height:1px}
+.seg label{margin:0;padding:8px 12px;border:1px solid var(--line);border-radius:8px;color:var(--ink);font-size:14px;cursor:pointer;min-height:40px;display:flex;align-items:center}
+.seg input:checked+label{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg input:focus-visible+label{outline:2px solid var(--acc)}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+.bar{position:sticky;bottom:0;background:var(--bg);padding:12px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line)}
+.dlg{border:2px solid var(--acc);border-radius:12px;padding:16px;background:var(--panel);margin:12px 0}
+</style>
+<main>
+<section class="view" id="v-q">
+  <div class="vh"><div><h2>開始估價前，先回答這些問題</h2><p>答案會決定要產生哪些工項與估計數量。數量是依坪數推估的起點，產生後請到「估價明細」照圖面或現場丈量修正。</p></div></div>
+  <div id="qForm"></div>
+  <div id="genDlg"></div>
+  <div class="bar"><button class="acc" id="genBtn">依問卷產生估價明細 →</button><span class="small mute">已手動新增的項目會保留，只替換自動產生的項目。</span></div>
+</section>
+
+<style>
+.tw{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:16px;overflow:hidden}
+.tw h3{display:flex;justify-content:space-between;gap:10px;padding:12px 14px;font-size:16px;border-bottom:1px solid var(--line)}
+table{border-collapse:collapse;width:100%}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font-size:13px;color:var(--mute);font-weight:500;white-space:nowrap}
+td input,td select{min-height:36px;padding:0 6px}
+table.lib td.p input{width:100px;text-align:right}table.lib th,table.lib td{text-align:left}
+td.q input{width:84px;text-align:right}td.p input{width:96px;text-align:right}
+tr.tbd td{background:var(--tbd)}tr.no td{background:var(--no);color:var(--mute)}tr.no td:not(.st) input{text-decoration:line-through}
+.x{min-height:36px;padding:0 10px;border:0;background:none;color:var(--mute)}
+.addg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr) minmax(0,.8fr);gap:12px;align-items:end}
+.addg:has(#custWrap:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) minmax(0,.8fr)}
+.addg .f label{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}.addg .u{display:flex;gap:6px;align-items:center}.addg .u span{color:var(--mute);white-space:nowrap}
+.tw h3 .tl{display:flex;align-items:center}
+.grip{min-height:36px;width:32px;padding:0;border:0;background:none;color:var(--mute);font-size:20px;line-height:1;cursor:grab;touch-action:none;user-select:none;flex:none}.grip:hover{color:var(--ink)}.tw h3 .grip{margin-right:6px}
+td.gc{width:36px;padding-right:0}
+.dragging{opacity:.92;box-shadow:0 8px 24px rgba(0,0,0,.25);position:relative;z-index:5;background:var(--panel)}tr.dragging td{background:var(--panel)}
+body.dragmode,body.dragmode *{cursor:grabbing!important;user-select:none}
+#itemsWrap.fold .tw .scroll{display:none}#itemsWrap.fold .tw h3{border-bottom:0}
+@media(max-width:600px){.stack td.gc{position:absolute;right:6px;padding:0}.stack td.gc::before{display:none}.stack tr{position:relative}}
+.tw h3 .hadd{min-height:32px;padding:0 10px;font-size:13px;font-weight:500;margin-left:10px}
+tr.flash td{animation:fl 1.6s ease-out}@keyframes fl{0%,40%{background:color-mix(in srgb,var(--acc) 28%,transparent)}}
+@media(max-width:700px){.addg,.addg:has(#custWrap:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.addg .wide{grid-column:1/-1}}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-1px;border:1px solid var(--line)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 8px;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}td.q input,td.p input{width:100%;text-align:left}}
+</style>
+<section class="view" id="v-items">
+  <div class="vh"><div><h2>估價明細</h2><p>依工種分組。黃底＝待確認（需討論或問廠商價），灰底＝不做（不計入合計，但保留紀錄）。</p></div>
+  <div class="acts"><button id="repriceBtn">依目前地區重新套用單價</button></div></div>
+  <div class="card addp" id="addPanel">
+    <h3 style="font-size:16px;margin-bottom:10px">新增工項</h3>
+    <div class="addg">
+      <div class="f"><label for="addT">工種</label><select id="addT"></select></div>
+      <div class="f wide"><label for="addSel">項目</label><select id="addSel"></select></div>
+      <div class="f" id="custWrap" hidden><label for="addName">自訂名稱</label><input id="addName" placeholder="例：陽台洗衣機龍頭"></div>
+      <div class="f"><label for="addQ">數量</label><div class="u"><input id="addQ" type="number" step="any" inputmode="decimal" value="1"><span id="addU">式</span></div></div>
+      <div class="f" id="custPWrap" hidden><label for="addP">單價</label><input id="addP" type="number" step="any" inputmode="decimal" placeholder="成本單價"></div>
+      <div class="f"><label>&nbsp;</label><button class="acc" id="addBtn" style="width:100%">加入</button></div>
+    </div>
+    <p class="note" id="addMsg"></p>
+  </div>
+  <div class="legend" style="margin-bottom:12px"><span><i style="background:var(--panel)"></i>確定</span><span><i style="background:var(--tbd)"></i>待確認</span><span><i style="background:var(--no)"></i>不做</span></div>
+  <div id="itemsWrap"></div>
+</section>
+
+<style>
+.ck{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:start;padding:12px 14px;border-bottom:1px solid var(--line)}
+.ck:last-child{border-bottom:0}
+.sev{font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;color:#fff;white-space:nowrap}
+.sev.err{background:var(--err)}.sev.warn{background:var(--warn)}.sev.info{background:var(--mute)}.sev.ok{background:var(--ok)}
+.ck p{margin:2px 0 0;font-size:14px;color:var(--mute)}
+@media(max-width:600px){.ck{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="view" id="v-check">
+  <div class="vh"><div><h2>覆核檢查</h2><p>依問卷答案與明細交叉比對：有做 A 就一定要有 B 的連帶工項、數量或單價為 0、待確認未處理、單價與地區不符、每坪成本是否落在合理區間。</p></div></div>
+  <div class="tw" id="ckList"></div>
+</section>
+
+<style>
+.crewpick{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.sheet{background:#fff;color:#111;border-radius:12px;padding:clamp(16px,3vw,32px);border:1px solid var(--line)}
+.sheet h3{font-size:22px;margin-bottom:4px}.sheet .meta{color:#555;font-size:14px;margin-bottom:14px}
+.sheet th{color:#555}.sheet td,.sheet th{border-color:#ddd}
+.sheet .tot{display:flex;justify-content:space-between;font-size:20px;font-weight:700;padding-top:12px;border-top:2px solid #111;margin-top:8px}
+</style>
+<section class="view" id="v-crew">
+  <div class="vh"><div><h2>工班發包單</h2><p>選工種，產生只有成本金額的發包內容，可複製貼到 LINE 或 Excel 給工班。</p></div>
+  <div class="acts"><button class="pri" id="copyLine">複製 LINE 文字</button><button id="copyTsv">複製表格（貼 Excel）</button></div></div>
+  <div class="crewpick seg" id="crewPick"></div>
+  <div class="sheet" id="crewSheet"></div>
+  <p class="note" id="crewMsg"></p>
+</section>
+
+
+<section class="view" id="v-lib">
+  <div class="vh"><div><h2>單價庫（成本）</h2><p>北部／中部兩套工班成本單價。每一格都能直接改，✕ 可刪除項目，修改會自動儲存。改過的單價只會套用到之後新加入、或按「重新套用單價」的工項。</p></div>
+  <div class="acts"><span class="small mute" id="libSt">修改後自動儲存</span><button id="libReset">還原預設</button></div></div>
+  <div class="card"><h3 style="font-size:16px;margin-bottom:6px">每坪成本參考區間（覆核用）</h3><p class="note" style="margin:0 0 12px">單位：萬元／室內實坪，工程成本。建議用公司過去完工案件的實際數字來設定。</p><div class="fields" id="rgForm"></div></div>
+  <div id="libWrap"></div>
+  <div class="card"><h3 style="font-size:16px;margin-bottom:10px">新增單價庫項目</h3>
+    <div class="fields" id="libNew"></div><div style="margin-top:12px"><button id="libAdd">加入單價庫</button></div></div>
+</section>
+
+<section class="view" id="v-cases">
+  <div class="vh"><div><h2>案件</h2><p id="casesNote">已存的估價案件。</p></div>
+  <div class="acts"><button class="pri" id="saveCase">儲存目前案件</button><button id="dupCase">另存副本</button><button id="newCase">新案件</button></div></div>
+  <div class="tw" id="caseList"></div>
+  <div class="card"><h3 style="font-size:16px;margin-bottom:8px">備份</h3><p class="note" style="margin-top:0">把目前案件轉成文字複製保存，或貼上之前的備份還原。</p>
+    <div class="acts"><button id="expBtn">複製目前案件備份</button></div>
+    <textarea id="impTxt" rows="3" style="width:100%;margin-top:10px;font:13px/1.4 monospace;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px" placeholder="貼上備份文字後按還原"></textarea>
+    <div style="margin-top:8px"><button id="impBtn">還原備份</button></div></div>
+</section>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>const FIREBASE_CONFIG={apiKey:"AIzaSyCo0UXrO8WXen4vnw4nevhRpExewh1_Z2Y",authDomain:"gabo-case-board.firebaseapp.com",projectId:"gabo-case-board",storageBucket:"gabo-case-board.firebasestorage.app",messagingSenderId:"260137172326",appId:"1:260137172326:web:d0c84559017aa2edb55ca7"};</script>
+<script>
+{
+const TR=[['pt','保護・拆除・清運','#c9ccd1'],['wt','水電','#ff4f00'],['wp','防水','#4f8fd6'],['ms','泥作','#a8896a'],['wd','木作','#d9b26a'],['pa','油漆','#e8e8e8'],['fl','地板','#8a6a4f'],['dr','門','#6f7680'],['wn','窗','#9fc3e6'],['eq','衛浴設備','#7cc4b5'],['kt','廚具','#e39a72'],['sc','系統櫃','#b9a3d6'],['ac','空調','#6bb3c9'],['cl','清潔・雜支','#a3a8b0'],['ad','行政・規費','#55595f']];
+const TN=Object.fromEntries(TR.map(t=>[t[0],t[1]])),TC=Object.fromEntries(TR.map(t=>[t[0],t[2]]));
+const BASE=[
+['pt_floor','pt','地坪保護（PP板＋夾板）','坪',350,300,'',''],['pt_public','pt','公設／電梯／走道保護','式',5000,4000,'',''],
+['dm_full','pt','全室拆除（天地壁既有裝潢）','坪',2200,1800,'',''],['dm_part','pt','局部拆除','式',20000,16000,'',''],['dm_floor','pt','地磚打除','坪',1500,1200,'',''],['dm_wall','pt','磚牆拆除','坪',2800,2400,'牆面面積','磚牆2,500–3,500/坪'],['dm_bath','pt','衛浴拆除（壁地磚、設備）','間',15000,12000,'','12,000–15,000/間（含清運）'],['dm_win','pt','舊窗拆除','樘',1200,1000,'',''],
+['cl_truck','pt','廢棄物清運（3.5噸車）','車',10000,8500,'','裝潢廢棄物10,000–15,000/車'],['cl_carry','pt','無電梯樓層搬運','車',3500,2800,'',''],
+['wt_pt','wt','給水配管（冷熱水不鏽鋼壓接）','口',3000,2600,'每個出水點',''],['wt_drain','wt','排水管配置','處',2600,2200,'',''],['wt_part','wt','給排水局部修改','式',25000,20000,'',''],
+['el_circ','wt','電線重拉（含管）','迴',3800,3300,'','3,800–4,200/迴'],['el_out','wt','開關插座出線口','口',1000,850,'',''],['el_panel','wt','配電箱／總開關更新','式',15000,12000,'',''],['el_ded','wt','專用迴路（冷氣／廚房／暖風機）','迴',3500,3000,'','廚房專用迴路平均約3,440'],['el_add','wt','插座增設','口',1500,1300,'既有線路延伸',''],['el_part','wt','電路局部修改','式',20000,16000,'',''],['el_weak','wt','弱電出線口（網路／電視）','口',1200,1000,'',''],['el_light','wt','燈具安裝（含崁燈開孔）','盞',250,200,'燈具另計','200–2,000/盞'],['el_heater','wt','熱水器安裝／移位','式',5000,4000,'',''],['el_bathinst','wt','衛浴設備安裝工','間',5000,4000,'',''],
+['wp_bath','wp','浴室防水（地面＋牆面至頂）含試水','間',10000,8000,'','6,000–10,000/間'],['wp_balc','wp','陽台防水','處',7000,5500,'',''],['wp_mold','wp','壁癌處理（剔除、防水、批土）','坪',2200,1800,'牆面面積',''],
+['ms_base','ms','地坪粗胚打底','坪',1800,1500,'',''],['ms_level','ms','地坪整平（自平水泥）','坪',1800,1500,'',''],['ms_hard','ms','磁磚硬底施工（工）','坪',3200,2800,'需先打底','貼地磚2,500起、平均4,000/坪'],['ms_soft','ms','磁磚軟底施工（工）','坪',2600,2200,'',''],['ms_tilemat','ms','地磚材料（60×60國產）','坪',2200,2200,'',''],['ms_bath','ms','浴室壁地磚施工（含打底）','間',28000,24000,'','泥作2–3萬/間（磚另計）'],['ms_bathtile','ms','浴室磁磚材料','間',12000,12000,'',''],['ms_brick','ms','磚牆隔間（1/2B含粉光）','坪',7500,6500,'牆面面積',''],['ms_winseal','ms','窗框塞水路／防水','樘',2200,1800,'',''],['ms_sill','ms','門檻（人造石）','處',1800,1500,'',''],['ms_misc','ms','泥作水路修補','式',12000,10000,'',''],
+['wd_flat','wd','平釘天花板（矽酸鈣板）','坪',3500,3300,'','平釘3,500–6,500/坪'],['wd_design','wd','造型／間接照明天花','坪',5000,4600,'','間接照明5,500–8,000/坪'],['wd_beam','wd','包樑／窗簾盒','尺',800,700,'',''],['wd_hatch','wd','天花維修孔','處',1000,800,'',''],['wd_part','wd','輕隔間（輕鋼架雙面矽酸鈣板＋隔音棉）','坪',4500,4000,'牆面面積','輕鋼架3,500–8,000/坪'],['wd_cab','wd','木作櫃（貼皮）','尺',5500,5000,'',''],['wd_bathceil','wd','浴室天花（防水板／塑膠板）','間',3500,3000,'','浴室天花2,000–5,000/坪'],
+['pa_full','pa','全室牆面＋天花 批土乳膠漆','坪',2800,2500,'以室內坪計','乳膠漆700–1,800/坪（牆面）'],['pa_part','pa','局部油漆','坪',3000,2600,'以施作區室內坪計',''],['pa_ceil','pa','木作天花批土油漆','坪',1000,850,'',''],['pa_cab','pa','木作櫃塗裝','尺',800,700,'',''],['pa_mold','pa','防霉漆加價','坪',350,300,'',''],
+['fl_wood','fl','超耐磨木地板（含工料、防潮布）','坪',3800,3500,'','入門約4,500/坪起'],['fl_spc','fl','SPC石塑地板（含工料、靜音墊）','坪',2800,2500,'','卡扣式2,500–5,000/坪'],['fl_island','fl','海島型木地板','坪',6800,6200,'',''],['fl_skirt','fl','踢腳板','尺',70,60,'','PVC踢腳300–500/米'],
+['dr_room','dr','室內房門（門片＋門框＋五金）','樘',12000,10500,'',''],['dr_bath','dr','浴室塑鋁門','樘',6000,5000,'','發泡門含框約6,400/組（材料）'],['dr_entry','dr','玄關防盜／防火門','樘',38000,33000,'','入門級25,000–50,000'],
+['wn_alu','wn','鋁窗（氣密窗含玻璃）','才',500,450,'','氣密窗500–1,000/才'],
+['eq_bath','eq','衛浴設備組（馬桶、面盆、龍頭、淋浴）','間',30000,28000,'',''],['eq_fan','eq','浴室抽風機','台',2500,2200,'暖風機另計','1,200–4,000/組'],['eq_screen','eq','淋浴拉門／隔屏','式',12000,11000,'','6,000–20,000/樘'],
+['kt_cab','kt','廚具（上下櫃＋檯面）','尺',4000,3600,'',''],['kt_app','kt','廚房三機（爐、排油煙機、烘碗機）','式',28000,28000,'',''],['kt_wall','kt','廚房壁面（烤玻／壁磚）','式',10000,8500,'',''],
+['sc_tall','sc','系統櫃（高櫃／衣櫃）','尺',3200,2900,'','系統櫃2,800–6,000/尺'],['sc_low','sc','系統櫃（矮櫃）','尺',2000,1800,'',''],['sc_labor','sc','系統櫃安裝工資','式',0,0,'約櫃體金額25%',''],
+['ac_unit','ac','冷氣設備（代購）','台',28000,28000,'品牌型號待定',''],['ac_inst','ac','分離式冷氣安裝（含冷媒管5米）','台',5500,4800,'','3,500–13,000/組'],['ac_drain','ac','冷氣排水管','台',1200,1000,'',''],['ac_pipe','ac','冷媒管加長','米',550,450,'','400–700/米'],
+['cl_rough','cl','施工中粗清','式',5000,4000,'','粗清200–300/坪'],['cl_fine','cl','完工細清','坪',600,500,'','細清600–850/坪'],['cl_misc','cl','工程雜支（耗材、停車、運費）','式',12000,10000,'',''],
+['ad_permit','ad','室內裝修審查／許可代辦','式',50000,40000,'',''],['ad_ins','ad','工程意外險','式',3000,3000,'','']
+].map(r=>({id:r[0],t:r[1],name:r[2],unit:r[3],N:r[4],C:r[5],note:r[6],r:r[7]||''}));
+
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>Math.round(+n||0).toLocaleString('zh-TW');
+const r1=n=>Math.round(n*10)/10;
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const uid=()=>Math.random().toString(36).slice(2,10);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+
+try{localStorage.removeItem('gabo-mk')}catch(e){}
+let PR=LS.get('gabo-prices',{ov:{},custom:[]});
+const RGD={presale:[5.3,8],new:[5.3,8],shell:[8,12],used:[10,13.3],old:[10,13.3]},RGN={presale:'預售屋客變',new:'新成屋',shell:'毛胚屋',used:'中古屋',old:'老屋 30年以上'};
+const RG=()=>({...RGD,...(PR.rg2||{})});
+const lib=()=>BASE.concat(PR.custom||[]).filter(x=>!(PR.del||[]).includes(x.id)).map(x=>{const o=PR.ov&&PR.ov[x.id];if(!o)return x;const y={...x};['name','unit','r','note'].forEach(k=>{if(o[k]!=null)y[k]=o[k]});return y});
+const L=id=>lib().find(x=>x.id===id);
+const price=(id,reg)=>{const o=PR.ov&&PR.ov[id];if(o&&o[reg]!=null&&o[reg]!=='')return +o[reg];const x=L(id);return x?+x[reg]:0};
+
+const DEF_A={name:'範例：新北中古屋三房',client:'',region:'N',house:'used',ping:30,rooms:3,baths:2,balc:1,bldg:'elev',floorN:1,demo:'part',wallLen:0,plumb:'part',wire:'part',weak:'n',bathReno:2,kitchen:'new',kitLen:10,part:'none',partLen:0,doors:3,entry:'n',winN:0,winCai:0,floor:'wood',oldTile:'keep',tileM:'hard',floorArea:'',ceil:'flat',ceilArea:'',paint:'full',paintArea:'',sysLen:20,sysLow:8,woodLen:0,ac:4,acEq:'owner',permit:'n'};
+const newEst=()=>({order:LS.get('gabo-order',null),id:uid(),a:{...DEF_A,name:'',client:''},items:[],created:today(),updated:today()});
+let E=LS.get('gabo-draft',null);
+if(!E||!E.a){E={id:uid(),a:{...DEF_A},items:[],created:today(),updated:today(),sample:true};}
+const A=()=>E.a,REG=()=>E.a.region||'N';
+
+const mk=(id,q,note,st,p)=>{const x=L(id);return{u:uid(),lib:id,t:x.t,name:x.name,unit:x.unit,qty:r1(q),price:p!=null?p:price(id,REG()),st:st||'ok',note:note||x.note||'',auto:true}};
+
+function gen(a){
+  const out=[],add=(id,q,note,st,p)=>{if(q>0&&L(id))out.push(mk(id,q,note,st,p))};
+  const P=+a.ping||0,B=+a.baths||0,R=+a.rooms||0,BR=Math.min(+a.bathReno||0,B||99),ac=+a.ac||0,bal=+a.balc||0;
+  const isNew=a.house==='new'||a.house==='presale'||a.house==='shell',old=a.house==='old';
+  const fa=+a.floorArea||r1(P*.85),ca=+a.ceilArea||r1(P*.75),wl=+a.wallLen||0;
+  const tileOut=a.floor!=='keep'&&a.oldTile==='remove';
+  add('pt_floor',P,'依室內坪');add('pt_public',a.bldg==='house'?0:1);
+  if(a.demo==='full')add('dm_full',P);else if(a.demo==='part')add('dm_part',1);
+  if(wl>0&&a.demo!=='none')add('dm_wall',r1(wl*2.8/3.3058),'長'+wl+'米×高2.8米');
+  if(tileOut&&a.demo!=='full')add('dm_floor',fa);
+  add('dm_bath',BR);if(+a.winN>0&&!isNew)add('dm_win',+a.winN);
+  let tr=a.demo==='full'?Math.max(2,Math.ceil(P/8)):a.demo==='part'?1:0;tr+=Math.ceil(BR/2);if(tileOut&&a.demo!=='full')tr+=Math.ceil(fa/20);
+  add('cl_truck',tr,'估計車數');if(a.bldg==='walkup'&&+a.floorN>1)add('cl_carry',tr,(+a.floorN)+'樓無電梯');
+  if(a.plumb==='full'){add('wt_pt',B*5+3+bal,'衛浴×5＋廚房3＋陽台');add('wt_drain',B*3+2+bal);add('el_heater',1)}
+  else{if(a.plumb==='part')add('wt_part',1);if(BR>0){add('wt_pt',BR*5,'翻修衛浴重配');add('wt_drain',BR*3,'翻修衛浴重配')}}
+  if(a.wire==='full'){add('el_circ',Math.ceil(P/4)+4);add('el_out',Math.round(P*1.5));add('el_panel',1)}
+  else{if(a.wire==='part')add('el_part',1);add('el_add',R*2+4,'估計增設數量','tbd')}
+  add('el_ded',ac+(a.kitchen==='new'?2:0)+BR,'冷氣'+ac+'＋廚房'+(a.kitchen==='new'?2:0)+'＋暖風機'+BR);
+  if(a.weak==='y')add('el_weak',R+2);
+  add('el_light',Math.round(P*(a.ceil==='flat'||a.ceil==='design'?1.2:.5)),'依坪數估');
+  if(BR>0){add('el_bathinst',BR);add('wp_bath',BR);add('ms_bath',BR);add('ms_bathtile',BR,'業主選磚另計差價','tbd');add('wd_bathceil',BR);add('eq_bath',BR,'','tbd');add('eq_fan',BR);add('eq_screen',BR,'','tbd');add('dr_bath',BR);add('ms_sill',BR)}
+  if(!isNew&&bal>0&&(old||a.plumb==='full'))add('wp_balc',bal);
+  const pa=r1((+a.partLen||0)*2.8/3.3058);
+  if(a.part==='light')add('wd_part',pa,'長'+a.partLen+'米');if(a.part==='brick')add('ms_brick',pa,'長'+a.partLen+'米');
+  add('dr_room',+a.doors||0);if(a.entry==='y')add('dr_entry',1);
+  if(+a.winN>0){add('wn_alu',+a.winCai||(+a.winN*30),a.winCai?'':'未填才數，暫以每樘30才','tbd');add('ms_winseal',+a.winN)}
+  if(a.floor==='tile'){add('ms_tilemat',fa);if(a.tileM==='hard'){add('ms_base',fa);add('ms_hard',fa)}else add('ms_soft',fa)}
+  if(a.floor==='wood'||a.floor==='spc'){add(a.floor==='wood'?'fl_wood':'fl_spc',fa);add('fl_skirt',Math.round(P*6),'依坪數估');if(tileOut)add('ms_level',fa)}
+  if(a.ceil==='flat')add('wd_flat',ca);if(a.ceil==='design')add('wd_design',ca);
+  if(a.ceil!=='none')add('wd_beam',Math.round(P*(a.ceil==='beam'?2:1)),'依坪數估','tbd');
+  if(a.ceil==='flat'||a.ceil==='design')add('wd_hatch',Math.max(2,B));
+  if(a.paint==='full')add('pa_full',P);
+  if(a.paint==='part'){add('pa_part',+a.paintArea||r1(P*.5));if(a.ceil==='flat'||a.ceil==='design')add('pa_ceil',ca)}
+  if(BR>0&&a.paint!=='none')add('pa_mold',BR*1.5,'浴室天花／潮濕區');
+  add('wd_cab',+a.woodLen||0);if(+a.woodLen>0)add('pa_cab',+a.woodLen);
+  add('sc_tall',+a.sysLen||0);add('sc_low',+a.sysLow||0);
+  const scAmt=(+a.sysLen||0)*price('sc_tall',a.region)+(+a.sysLow||0)*price('sc_low',a.region);
+  if(scAmt>0)add('sc_labor',1,'櫃體金額×25%','ok',Math.round(scAmt*.25));
+  if(a.kitchen==='new'){add('kt_cab',+a.kitLen||10);add('kt_app',1,'','tbd');add('kt_wall',1)}
+  if(ac>0){if(a.acEq==='buy')add('ac_unit',ac,'品牌型號待定','tbd');add('ac_inst',ac);add('ac_drain',ac)}
+  add('cl_rough',1);add('cl_fine',P);add('cl_misc',1);
+  if(a.permit==='y')add('ad_permit',1);if(a.permit==='?')add('ad_permit',1,'確認是否需要','tbd');
+  add('ad_ins',1);
+  return out;
+}
+
+/* ---------- 問卷 ---------- */
+const QS=[
+['基本資料',[{k:'name',l:'案名',t:'text',ph:'例：新北章宅'}]],
+['房屋條件',[{k:'region',l:'地區價格',t:'seg',o:[['N','北部'],['C','中部']]},{k:'house',l:'屋況',t:'seg',o:[['presale','預售屋客變'],['new','新成屋'],['shell','毛胚屋'],['used','中古屋'],['old','老屋 30年以上']]},{k:'ping',l:'室內實坪',t:'num',u:'坪'},{k:'rooms',l:'房間數',t:'num',u:'間'},{k:'baths',l:'衛浴數',t:'num',u:'間'},{k:'balc',l:'陽台數',t:'num',u:'處'},{k:'bldg',l:'建物',t:'seg',o:[['elev','電梯大樓'],['walkup','無電梯公寓'],['house','透天']]},{k:'floorN',l:'施工樓層',t:'num',u:'樓',show:a=>a.bldg==='walkup'}]],
+['拆除與管線',[{k:'demo',l:'是否拆除',t:'seg',o:[['none','不拆'],['part','局部拆除'],['full','全室拆除']]},{k:'wallLen',l:'拆除磚牆長度',t:'num',u:'米',show:a=>a.demo!=='none'},{k:'plumb',l:'給排水管',t:'seg',o:[['none','不動'],['part','局部修改'],['full','全室重拉']]},{k:'wire',l:'電線',t:'seg',o:[['none','不動（只增設插座）'],['part','局部修改'],['full','全室重拉']]},{k:'weak',l:'弱電（網路／電視）',t:'seg',o:[['n','不做'],['y','重新配置']]}]],
+['衛浴與廚房',[{k:'bathReno',l:'翻修衛浴間數',t:'num',u:'間'},{k:'kitchen',l:'廚具',t:'seg',o:[['none','不換'],['new','更換新廚具']]},{k:'kitLen',l:'廚具長度',t:'num',u:'尺',show:a=>a.kitchen==='new'}]],
+['隔間・門・窗',[{k:'part',l:'新增隔間',t:'seg',o:[['none','無'],['light','輕隔間'],['brick','磚牆']]},{k:'partLen',l:'隔間總長度',t:'num',u:'米',show:a=>a.part!=='none'},{k:'doors',l:'更換或新增房門',t:'num',u:'樘'},{k:'entry',l:'玄關大門',t:'seg',o:[['n','不換'],['y','更換']]},{k:'winN',l:'更換窗戶',t:'num',u:'樘'},{k:'winCai',l:'窗戶總才數',t:'num',u:'才',show:a=>+a.winN>0}]],
+['地坪',[{k:'floor',l:'地坪材質',t:'seg',o:[['keep','保留原地坪'],['tile','磁磚'],['wood','超耐磨木地板'],['spc','SPC 石塑']]},{k:'oldTile',l:'原地磚',t:'seg',o:[['keep','保留，直接施作'],['remove','打除']],show:a=>a.floor!=='keep'},{k:'tileM',l:'磁磚工法',t:'seg',o:[['hard','硬底'],['soft','軟底']],show:a=>a.floor==='tile'},{k:'floorArea',l:'地坪施作面積',t:'num',u:'坪',ph:'空白＝室內坪×0.85',show:a=>a.floor!=='keep'}]],
+['天花板與油漆',[{k:'ceil',l:'天花板',t:'seg',o:[['none','不做'],['beam','只包樑／窗簾盒'],['flat','平釘天花'],['design','造型／間接照明']]},{k:'ceilArea',l:'天花面積',t:'num',u:'坪',ph:'空白＝室內坪×0.75',show:a=>a.ceil==='flat'||a.ceil==='design'},{k:'paint',l:'油漆範圍',t:'seg',o:[['none','不做'],['part','局部'],['full','全室']]},{k:'paintArea',l:'局部油漆坪數',t:'num',u:'坪',ph:'空白＝室內坪×0.5',show:a=>a.paint==='part'}]],
+['櫥櫃與空調',[{k:'sysLen',l:'系統櫃高櫃／衣櫃',t:'num',u:'尺'},{k:'sysLow',l:'系統櫃矮櫃',t:'num',u:'尺'},{k:'woodLen',l:'木作櫃',t:'num',u:'尺'},{k:'ac',l:'冷氣台數',t:'num',u:'台'},{k:'acEq',l:'冷氣設備',t:'seg',o:[['owner','業主自購'],['buy','公司代購']],show:a=>+a.ac>0}]],
+['法規',[{k:'permit',l:'室內裝修審查許可',t:'seg',o:[['n','不需要'],['y','需要申請'],['?','不確定']]}]]
+];
+function renderQ(){
+  const a=A();
+  $('#qForm').innerHTML=QS.map(([g,fs])=>`<div class="card grp"><h3>${g}</h3><div class="fields">${fs.filter(f=>!f.show||f.show(a)).map(f=>{
+    if(f.t==='seg')return `<div class="f"><label>${f.l}</label><div class="seg">${f.o.map(([v,l])=>`<input type="radio" name="q_${f.k}" id="q_${f.k}_${v}" value="${v}" ${a[f.k]==v?'checked':''}><label for="q_${f.k}_${v}">${l}</label>`).join('')}</div></div>`;
+    return `<div class="f"><label for="q_${f.k}">${f.l}</label><div class="u"><input id="q_${f.k}" data-k="${f.k}" type="${f.t==='num'?'number':'text'}" ${f.t==='num'?'min="0" step="any" inputmode="decimal"':''} value="${esc(a[f.k])}" placeholder="${esc(f.ph||'')}">${f.u?`<span>${f.u}</span>`:''}</div></div>`}).join('')}</div></div>`).join('')+(E.sample?'<p class="note">目前是範例資料，可直接修改或到「案件」開新案件。</p>':'');
+}
+$('#qForm').addEventListener('input',e=>{const k=e.target.dataset.k;if(k){A()[k]=e.target.value;if(k==='name')summary();touch()}});
+$('#qForm').addEventListener('change',e=>{const t=e.target;if(t.type==='radio'){const k=t.name.slice(2);A()[k]=t.value;if(k==='region')summary();renderQ();touch()}else if(['winN','ac'].includes(t.dataset.k))renderQ()});
+$('#genBtn').onclick=()=>{
+  const hasAuto=E.items.some(i=>i.auto);
+  if(!hasAuto){doGen();return}
+  $('#genDlg').innerHTML=`<div class="dlg"><b>明細裡已有自動產生的項目。</b><p class="small mute" style="margin:6px 0 12px">重新產生會替換所有自動項目（你改過的數量、單價也會被覆蓋）；手動加入的項目保留。</p><div class="acts"><button class="acc" id="gYes">替換並重新產生</button><button id="gNo">取消</button></div></div>`;
+  $('#gYes').onclick=()=>{$('#genDlg').innerHTML='';doGen()};$('#gNo').onclick=()=>{$('#genDlg').innerHTML=''};
+};
+function doGen(){E.items=E.items.filter(i=>!i.auto).concat(gen(A()));E.sample=false;touch();renderAll();location.hash='items'}
+
+/* ---------- 明細 ---------- */
+const live=()=>E.items.filter(i=>i.st!=='no');
+const sub=i=>(+i.qty||0)*(+i.price||0);
+const total=()=>live().reduce((s,i)=>s+sub(i),0);
+const ORD=()=>{const o=(E.order||LS.get('gabo-order',null)||[]).filter(k=>TN[k]);return o.concat(TR.map(t=>t[0]).filter(k=>!o.includes(k)))};
+const byTrade=its=>{const m={};its.forEach(i=>(m[i.t]=m[i.t]||[]).push(i));return ORD().filter(k=>m[k]).map(k=>[k,m[k]])};
+function commitTrades(){const vis=[...$$('#itemsWrap .tw')].map(x=>x.dataset.t),o=ORD(),rest=o.filter(k=>!vis.includes(k));const out=[];let vi=0;o.forEach(k=>out.push(vis.includes(k)?vis[vi++]:k));E.order=out;LS.set('gabo-order',out);touch();summary()}
+function commitRows(tb){const us=[...tb.children].map(r=>r.dataset.u),set=new Set(us);const moved=us.map(u=>E.items.find(i=>i.u===u));E.items=E.items.filter(i=>!set.has(i.u)).concat(moved);touch()}
+let drag=null;
+function sibsOf(d){return [...d.box.children].filter(c=>c!==d.el&&(d.kind==='row'||c.classList.contains('tw')))}
+function place(d,y){for(const c of sibsOf(d)){const r=c.getBoundingClientRect();if(y<r.top+r.height/2){if(d.el.nextElementSibling!==c)d.box.insertBefore(d.el,c);return}}if(d.box.lastElementChild!==d.el)d.box.appendChild(d.el)}
+let scr=0;function autoScroll(){if(!drag)return;const y=drag.y,m=70;const v=y<m?-(m-y)/4:y>innerHeight-m?(y-innerHeight+m)/4:0;if(v){scrollBy(0,v);place(drag,y)}scr=requestAnimationFrame(autoScroll)}
+$('#itemsWrap').addEventListener('pointerdown',e=>{
+  const h=e.target.closest('.grip');if(!h||e.button>0)return;e.preventDefault();
+  const kind=h.dataset.grip,wrap=$('#itemsWrap');
+  if(kind==='trade'){const before=h.closest('.tw').getBoundingClientRect().top;wrap.classList.add('fold');const el=h.closest('.tw');scrollBy(0,el.getBoundingClientRect().top-before)}
+  const el=kind==='row'?h.closest('tr'):h.closest('.tw');
+  drag={kind,el,box:el.parentElement,y:e.clientY,h};el.classList.add('dragging');document.body.classList.add('dragmode');
+  try{h.setPointerCapture(e.pointerId)}catch(er){}scr=requestAnimationFrame(autoScroll);
+});
+addEventListener('pointermove',e=>{if(!drag)return;drag.y=e.clientY;place(drag,e.clientY)});
+function endDrag(){if(!drag)return;cancelAnimationFrame(scr);const d=drag;drag=null;d.el.classList.remove('dragging');document.body.classList.remove('dragmode');
+  if(d.kind==='row')commitRows(d.box);else{const top=d.el.getBoundingClientRect().top;$('#itemsWrap').classList.remove('fold');commitTrades();scrollBy(0,d.el.getBoundingClientRect().top-top)}}
+addEventListener('pointerup',endDrag);addEventListener('pointercancel',endDrag);
+$('#itemsWrap').addEventListener('keydown',e=>{
+  const h=e.target.closest('.grip');if(!h||(e.key!=='ArrowUp'&&e.key!=='ArrowDown'))return;e.preventDefault();
+  const el=h.dataset.grip==='row'?h.closest('tr'):h.closest('.tw'),box=el.parentElement;
+  if(e.key==='ArrowUp'&&el.previousElementSibling)box.insertBefore(el,el.previousElementSibling);
+  else if(e.key==='ArrowDown'&&el.nextElementSibling)box.insertBefore(el.nextElementSibling,el);
+  if(h.dataset.grip==='row')commitRows(box);else commitTrades();h.focus();el.scrollIntoView({block:'nearest'});
+});
+function renderItems(){
+  const g=byTrade(E.items);
+  $('#itemsWrap').innerHTML=g.length?g.map(([t,its])=>`<div class="tw" data-t="${t}"><h3><span class="tl"><button class="grip" data-grip="trade" aria-label="拖曳調整${TN[t]}順序（可用上下鍵）" title="拖曳排序">≡</button>${TN[t]}<button class="hadd" data-hadd="${t}">＋ 新增</button></span><span class="n" data-tt="${t}">${fmt(its.filter(i=>i.st!=='no').reduce((s,i)=>s+sub(i),0))}</span></h3><div class="scroll"><table class="stack"><thead><tr><th></th><th>工項</th><th>單位</th><th class="n">數量</th><th class="n">單價</th><th class="n">小計</th><th>狀態</th><th>備註</th><th></th></tr></thead><tbody>${its.map(i=>`<tr data-u="${i.u}" class="${i.st==='ok'?'':i.st}"><td class="gc"><button class="grip" data-grip="row" aria-label="拖曳調整順序（可用上下鍵）" title="拖曳排序">≡</button></td><td><input data-f="name" value="${esc(i.name)}" style="min-width:200px"></td><td><input data-f="unit" value="${esc(i.unit)}" style="width:56px;text-align:center"></td><td class="q"><input data-f="qty" type="number" step="any" inputmode="decimal" value="${esc(i.qty)}"></td><td class="p"><input data-f="price" type="number" step="any" inputmode="decimal" value="${esc(i.price)}"></td><td class="n sub">${fmt(sub(i))}</td><td class="st"><select data-f="st" style="width:96px"><option value="ok" ${i.st==='ok'?'selected':''}>確定</option><option value="tbd" ${i.st==='tbd'?'selected':''}>待確認</option><option value="no" ${i.st==='no'?'selected':''}>不做</option></select></td><td><input data-f="note" value="${esc(i.note)}" style="min-width:140px"></td><td><button class="x" data-del="${i.u}" aria-label="刪除">✕</button></td></tr>`).join('')}</tbody></table></div></div>`).join(''):`<div class="card"><p style="margin:0">還沒有工項。到「前置問卷」回答問題後按「依問卷產生估價明細」，或從下方逐項加入。</p></div>`;
+}
+$('#itemsWrap').addEventListener('change',e=>{
+  const tr=e.target.closest('tr'),f=e.target.dataset.f;if(!tr||!f)return;
+  const i=E.items.find(x=>x.u===tr.dataset.u);if(!i)return;
+  i[f]=(f==='qty'||f==='price')?(+e.target.value||0):e.target.value;
+  if(f==='st')tr.className=i.st==='ok'?'':i.st;
+  tr.querySelector('.sub').textContent=fmt(sub(i));
+  const tt=$(`[data-tt="${i.t}"]`);if(tt)tt.textContent=fmt(E.items.filter(x=>x.t===i.t&&x.st!=='no').reduce((s,x)=>s+sub(x),0));
+  touch();summary();
+});
+$('#itemsWrap').addEventListener('click',e=>{const d=e.target.dataset.del;if(d){E.items=E.items.filter(i=>i.u!==d);touch();renderAll()}});
+let addT=LS.get('gabo-addT','pt');
+function fillAddSel(){
+  $('#addT').innerHTML=TR.map(([t,n])=>`<option value="${t}" ${t===addT?'selected':''}>${n}</option>`).join('');
+  const its=lib().filter(x=>x.t===addT),cur=$('#addSel').value;
+  $('#addSel').innerHTML=its.map(x=>{const n=E.items.filter(i=>i.lib===x.id).length;return `<option value="${esc(x.id)}">${esc(x.name)}　${fmt(price(x.id,REG()))}/${esc(x.unit)}${n?'　（已在明細）':''}</option>`}).join('')+'<option value="__c">＋ 自訂工項（單價庫沒有的）</option>';
+  if([...$('#addSel').options].some(o=>o.value===cur))$('#addSel').value=cur;
+  syncAdd();
+}
+function syncAdd(){
+  const v=$('#addSel').value,c=v==='__c';$('#custWrap').hidden=!c;$('#custPWrap').hidden=!c;
+  $('#addU').textContent=c?'式':(L(v)?L(v).unit:'');$('#addMsg').textContent='';delete $('#addBtn').dataset.dup;$('#addBtn').textContent='加入';
+}
+$('#addT').onchange=e=>{addT=e.target.value;LS.set('gabo-addT',addT);fillAddSel()};
+$('#addSel').onchange=syncAdd;
+function flash(u){requestAnimationFrame(()=>{const r=$(`tr[data-u="${u}"]`);if(!r)return;r.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'center'});r.classList.add('flash');setTimeout(()=>r.classList.remove('flash'),1700)})}
+$('#addBtn').onclick=()=>{
+  const v=$('#addSel').value,q=+$('#addQ').value||1,b=$('#addBtn');let it;
+  if(v==='__c'){const n=$('#addName').value.trim();if(!n){$('#addMsg').textContent='請先填自訂名稱。';$('#addName').focus();return}
+    it={u:uid(),lib:'',t:addT,name:n,unit:'式',qty:q,price:+$('#addP').value||0,st:+$('#addP').value?'ok':'tbd',note:'',auto:false};$('#addName').value='';$('#addP').value=''}
+  else{const ex=E.items.find(i=>i.lib===v);
+    if(ex&&!b.dataset.dup){b.dataset.dup=1;b.textContent='仍要再加一列';$('#addMsg').textContent=`「${L(v).name}」已經在明細裡（數量 ${ex.qty}${ex.st==='no'?'，目前標為不做':''}），通常直接改那一列的數量就好。`;flash(ex.u);return}
+    it=mk(v,q);it.auto=false}
+  E.items.push(it);if(it.lib==='sc_labor')fixScLabor();touch();renderItems();fillAddSel();summary();
+  $('#addQ').value=1;$('#addMsg').textContent=`已加入「${it.name}」到 ${TN[it.t]}。`;flash(it.u);
+};
+$('#itemsWrap').addEventListener('click',e=>{const t=e.target.dataset.hadd;if(!t)return;addT=t;LS.set('gabo-addT',t);fillAddSel();$('#addPanel').scrollIntoView({block:'start'});$('#addSel').focus()});
+$('#repriceBtn').onclick=()=>{E.items.forEach(i=>{if(i.lib&&i.lib!=='sc_labor'&&L(i.lib))i.price=price(i.lib,REG())});fixScLabor();touch();renderAll()};
+function fixScLabor(){const l=E.items.find(i=>i.lib==='sc_labor');if(l){const amt=E.items.filter(i=>(i.lib==='sc_tall'||i.lib==='sc_low')&&i.st!=='no').reduce((s,i)=>s+sub(i),0);l.qty=1;l.price=Math.round(amt*.25)}}
+
+/* ---------- 覆核 ---------- */
+function checks(){
+  const a=A(),R=[],has=id=>E.items.some(i=>i.lib===id&&i.st!=='no'&&+i.qty>0),any=(...ids)=>ids.some(has);
+  const P=+a.ping||0,BR=+a.bathReno||0,isNew=a.house==='new'||a.house==='presale'||a.house==='shell',old=a.house==='old';
+  const need=(cond,sev,msg,detail,fix)=>{if(cond)R.push({sev,msg,detail,fix})};
+  need(!P,'err','未填室內坪數','每坪成本、多數數量都依坪數推估。');
+  need(!E.items.length,'err','明細是空的','先到前置問卷產生，或手動加入工項。');
+  if(!E.items.length)return R;
+  need(!has('pt_floor'),'err','缺保護工程','任何進場施工都要做地坪保護，大樓另含公設保護。',['pt_floor',P]);
+  need(a.bldg!=='house'&&!has('pt_public'),'warn','缺公設／電梯保護','大樓管委會多半要求，也常要繳裝修保證金。',['pt_public',1]);
+  need((a.demo!=='none'||BR>0||has('dm_floor'))&&!has('cl_truck'),'err','有拆除但沒有清運','拆除、衛浴打除、地磚打除都會產生廢棄物。',['cl_truck',a.demo==='full'?Math.ceil(P/8):1]);
+  need(a.bldg==='walkup'&&+a.floorN>1&&has('cl_truck')&&!has('cl_carry'),'warn','無電梯樓層沒算搬運費',`${a.floorN} 樓無電梯，清運與材料上樓都要加搬運。`,['cl_carry',1]);
+  if(BR>0||has('dm_bath')){
+    [['wp_bath','浴室防水'],['ms_bath','浴室壁地磚施工'],['ms_bathtile','浴室磁磚材料'],['eq_bath','衛浴設備'],['el_bathinst','衛浴設備安裝'],['eq_fan','抽風機'],['wd_bathceil','浴室天花'],['dr_bath','浴室門'],['ms_sill','門檻']].forEach(([id,n])=>need(!has(id),id==='wp_bath'?'err':'warn','衛浴翻修缺：'+n,'翻修 '+(BR||'?')+' 間衛浴的連帶工項。',[id,BR||1]));
+    need(!any('wt_pt','wt_part'),'warn','衛浴翻修沒算給水配管','拆到見底通常會一併更換冷熱水管。',['wt_pt',(BR||1)*5]);
+    need(!any('wt_drain','wt_part'),'warn','衛浴翻修沒算排水','馬桶、地排、面盆排水位置要確認。',['wt_drain',(BR||1)*3]);
+  }
+  if(any('wd_part','ms_brick')){
+    need(!has('dr_room'),'warn','新增隔間但沒有門','新房間一般需要門片＋門框。',['dr_room',1]);
+    need(!any('pa_full','pa_part'),'err','新增隔間沒有油漆','新牆面要批土油漆。',['pa_part',r1((+a.partLen||0)*2.8/3.3058)]);
+    need(!any('el_out','el_add','el_part'),'warn','新增隔間沒有開關插座','新房間的開關、插座、燈具線路。',['el_add',4]);
+  }
+  need((any('ms_brick','dm_wall','wd_part'))&&!has('ad_permit')&&a.bldg!=='house','info','變更隔間／拆牆：確認室內裝修審查','集合住宅變更隔間、拆除牆面屬室內裝修，依《建築物室內裝修管理辦法》多需申請審查許可；拆牆先確認不是結構牆。',['ad_permit',1]);
+  if(any('wd_flat','wd_design')){
+    need(!has('wd_hatch'),'warn','天花板沒算維修孔','冷氣、管線檢修用，至少每間衛浴、主要管線處各一。',['wd_hatch',2]);
+    need(!any('pa_full','pa_ceil'),'err','木作天花沒有油漆','天花板封板後需批土油漆。',['pa_ceil',+a.ceilArea||r1(P*.75)]);
+    need(!has('el_light'),'warn','天花板沒算燈具開孔安裝','崁燈、層板燈的開孔與配線。',['el_light',Math.round(P*1.2)]);
+  }
+  if(any('ac_inst','ac_unit')){
+    need(!has('el_ded'),'err','冷氣沒有專用迴路','每台冷氣一個專用迴路。',['el_ded',+a.ac||1]);
+    need(!has('ac_drain'),'warn','冷氣沒算排水管','',['ac_drain',+a.ac||1]);
+    need(!any('wd_beam','wd_flat','wd_design'),'info','冷媒管沒有包覆','不做天花時，冷媒管通常要包樑或走明管修飾。',['wd_beam',10]);
+    need(!has('ac_pipe'),'info','冷媒管是否超過5米','室外機離室內機遠時要算加長。',['ac_pipe',5]);
+  }
+  if(has('kt_cab')){
+    need(!has('kt_app'),'info','廚具沒有三機','確認爐具、排油煙機、烘碗機是否業主自購。',['kt_app',1]);
+    need(!has('el_ded'),'warn','廚房沒有專用迴路','電器櫃、電鍋、微波爐建議專用迴路。',['el_ded',2]);
+    need(!has('kt_wall'),'info','廚房壁面沒算','烤玻或壁磚。',['kt_wall',1]);
+    need(a.plumb==='none','warn','換廚具但給排水不動','水槽位置若變動要配管。',['wt_part',1]);
+  }
+  if(has('wn_alu')){
+    need(!has('ms_winseal'),'err','換窗沒有塞水路／防水','換窗最容易漏水的地方。',['ms_winseal',+a.winN||1]);
+    need(!isNew&&!has('dm_win'),'warn','換窗沒算舊窗拆除','',['dm_win',+a.winN||1]);
+    need(!any('pa_full','pa_part'),'warn','換窗後窗邊油漆修補','',['pa_part',2]);
+  }
+  if(has('ms_tilemat')){need(!any('ms_hard','ms_soft'),'err','有地磚材料但沒有貼工','',['ms_hard',+a.floorArea||r1(P*.85)]);}
+  if(any('ms_hard','ms_soft')){
+    need(!has('ms_tilemat'),'warn','有貼磚工但沒有磁磚材料','若業主自購磁磚請在備註註明。',['ms_tilemat',+a.floorArea||r1(P*.85)]);
+    need(has('ms_hard')&&!has('ms_base'),'warn','硬底工法沒算打底','硬底需要先粗胚打底整平。',['ms_base',+a.floorArea||r1(P*.85)]);
+  }
+  if(any('fl_wood','fl_spc','fl_island')){
+    need(!has('fl_skirt'),'warn','木地板／SPC 沒有踢腳板','',['fl_skirt',Math.round(P*6)]);
+    need(has('dm_floor')&&!any('ms_level','ms_base'),'err','地磚打除後沒有整平','打除後直接鋪木地板會不平、有聲音。',['ms_level',+a.floorArea||r1(P*.85)]);
+  }
+  need(has('wd_cab')&&!has('pa_cab'),'warn','木作櫃沒有塗裝','貼木皮要上漆；若是美耐板可忽略。',['pa_cab',+a.woodLen||1]);
+  need(any('sc_tall','sc_low')&&!has('sc_labor'),'warn','系統櫃沒算安裝工資','約櫃體金額 25%。',['sc_labor',1]);
+  need(a.demo!=='none'&&!any('pa_full','pa_part'),'warn','有拆除但沒有油漆','拆除後牆面通常需要修補油漆。',['pa_part',r1(P*.5)]);
+  need(a.wire==='full'&&!has('el_panel'),'warn','電線全室重拉沒換配電箱','',['el_panel',1]);
+  if(!isNew){
+    need(a.plumb==='none','warn','中古屋給排水完全不動','超過 20 年的給水管建議至少試水壓評估。');
+    need(a.wire==='none','warn','中古屋電線完全不動','確認線徑、是否有接地、總開關容量。');
+    need(old&&!has('wp_mold'),'info','老屋：壁癌／漏水','現勘確認外牆、窗邊、浴室鄰牆是否有壁癌，預留處理費。',['wp_mold',3]);
+    need(old&&!has('el_panel'),'info','老屋：配電箱是否更新','',['el_panel',1]);
+  }
+  need(a.house==='shell'&&a.floor==='keep','err','毛胚屋地坪沒有做','毛胚屋沒有完成地坪，請在問卷選地坪材質。');
+  need(a.house==='shell'&&a.paint==='none','err','毛胚屋沒有油漆','毛胚屋牆面需要批土油漆。',['pa_full',P]);
+  need(a.house==='shell','info','毛胚屋','確認地坪打底、牆面粉光、衛浴防水、給排水與電路是否都要從頭做，這些建商沒有交付。');
+  need(a.house==='presale','info','預售屋客變','先確認客變截止日，把可退的建商項目（隔間、插座、衛浴設備）納入，避免重工。');
+  need(+a.baths>0&&BR===0&&a.house==='old','info','老屋衛浴全部保留？','確認是否真的不翻修，以及是否有漏水。');
+  need(!has('cl_fine'),'warn','缺完工細清','',['cl_fine',P]);
+  need(!has('cl_misc'),'info','缺工程雜支','耗材、停車、小五金。',['cl_misc',1]);
+  need(!has('ad_ins'),'info','缺工程意外險','',['ad_ins',1]);
+  need(a.permit==='?','warn','室內裝修許可尚未確認','');
+  const zero=live().filter(i=>!(+i.qty>0)||!(+i.price>0)&&i.lib!=='sc_labor');
+  need(zero.length,'warn',`${zero.length} 個項目數量或單價為 0`,zero.slice(0,8).map(i=>i.name).join('、'));
+  const tbd=E.items.filter(i=>i.st==='tbd');
+  need(tbd.length,'info',`${tbd.length} 個項目待確認`,tbd.slice(0,10).map(i=>i.name).join('、'));
+  const mis=live().filter(i=>i.lib&&i.lib!=='sc_labor'&&L(i.lib)&&+i.price!==price(i.lib,REG()));
+  need(mis.length,'info',`${mis.length} 個單價和${REG()==='N'?'北部':'中部'}單價庫不同`,'可能是手動議價，也可能是切換地區後沒重新套用。'+mis.slice(0,6).map(i=>i.name).join('、'));
+  if(P>0&&total()>0){
+    const pp=total()/P/1e4,rg=RG()[a.house]||[4,10];
+    need(pp<rg[0],'info',`每坪成本 ${pp.toFixed(1)} 萬，低於常見區間`,`參考區間 ${rg[0]}–${rg[1]} 萬／坪（可在單價庫調整）。若工程範圍本來就小可忽略，否則確認是否漏項或數量偏少。`);
+    need(pp>rg[1],'info',`每坪成本 ${pp.toFixed(1)} 萬，高於常見區間`,`參考區間 ${rg[0]}–${rg[1]} 萬／坪（可在單價庫調整）。設備、櫃體等級較高時偏高屬正常，確認沒有重複計算即可。`);
+    const wt=live().filter(i=>i.t==='wt').reduce((s,i)=>s+sub(i),0)/total();
+    need(old&&wt<.12,'warn',`老屋水電只佔 ${(wt*100).toFixed(0)}%`,'老屋翻修水電常佔總成本 15% 以上，確認管線範圍。');
+  }
+  const ord={err:0,warn:1,info:2};return R.sort((x,y)=>ord[x.sev]-ord[y.sev]);
+}
+const SEVN={err:'缺項',warn:'提醒',info:'確認'};
+function renderCheck(){
+  const R=checks();
+  $('#ckList').innerHTML=R.length?R.map((c,k)=>`<div class="ck"><span class="sev ${c.sev}">${SEVN[c.sev]}</span><div><b>${esc(c.msg)}</b>${c.detail?`<p>${esc(c.detail)}</p>`:''}</div>${c.fix&&L(c.fix[0])?`<button data-fix="${k}">加入「${esc(L(c.fix[0]).name)}」</button>`:'<span></span>'}</div>`).join(''):`<div class="ck"><span class="sev ok">通過</span><div><b>沒有發現漏項</b><p>仍建議對照圖面與現場再看一次。</p></div><span></span></div>`;
+  $('#ckList').onclick=e=>{const k=e.target.dataset.fix;if(k==null)return;const f=R[+k].fix;const ex=E.items.find(i=>i.lib===f[0]);if(ex&&ex.st==='no'){ex.st='ok'}else{const it=mk(f[0],f[1]||1,'覆核補入','tbd');it.auto=false;E.items.push(it)}if(f[0]==='sc_labor')fixScLabor();touch();renderAll()};
+}
+
+/* ---------- 發包單 ---------- */
+let crewT=LS.get('gabo-crew','wt');
+function crewItems(){return live().filter(i=>i.t===crewT)}
+function renderCrew(){
+  const ts=byTrade(live()).map(x=>x[0]);if(!ts.includes(crewT))crewT=ts[0]||'wt';
+  $('#crewPick').innerHTML=ts.map(t=>`<input type="radio" name="crew" id="c_${t}" value="${t}" ${t===crewT?'checked':''}><label for="c_${t}">${TN[t]}</label>`).join('');
+  const its=crewItems(),a=A(),tot=its.reduce((s,i)=>s+sub(i),0);
+  $('#crewSheet').innerHTML=its.length?`<h3>${esc(a.name||'未命名案件')}｜${TN[crewT]}工程發包</h3><div class="meta">地區：${REG()==='N'?'北部':'中部'}　室內 ${esc(a.ping)} 坪　日期：${today()}　金額未稅</div><div class="scroll"><table class="stack"><thead><tr><th>#</th><th>工項</th><th>單位</th><th class="n">數量</th><th class="n">單價</th><th class="n">小計</th><th>備註</th></tr></thead><tbody>${its.map((i,k)=>`<tr><td>${k+1}</td><td>${esc(i.name)}${i.st==='tbd'?'（待確認）':''}</td><td>${esc(i.unit)}</td><td class="n">${esc(i.qty)}</td><td class="n">${fmt(i.price)}</td><td class="n">${fmt(sub(i))}</td><td>${esc(i.note)}</td></tr>`).join('')}</tbody></table></div><div class="tot"><span>發包預算合計</span><span class="n">${fmt(tot)}</span></div>`:'<p>這個工種沒有項目。</p>';
+}
+$('#crewPick').addEventListener('change',e=>{crewT=e.target.value;LS.set('gabo-crew',crewT);renderCrew()});
+async function copy(txt,msgEl){try{await navigator.clipboard.writeText(txt);msgEl.textContent='已複製。'}catch(e){msgEl.textContent='瀏覽器不允許自動複製，請手動選取上方內容。'}}
+$('#copyLine').onclick=()=>{const its=crewItems(),a=A();const t=`【${a.name||'未命名案件'}】${TN[crewT]}工程發包\n地區：${REG()==='N'?'北部':'中部'}／室內${a.ping}坪\n`+its.map((i,k)=>`${k+1}. ${i.name}${i.st==='tbd'?'（待確認）':''}　${i.qty}${i.unit} × ${fmt(i.price)} = ${fmt(sub(i))}${i.note?'（'+i.note+'）':''}`).join('\n')+`\n—\n發包預算合計：${fmt(its.reduce((s,i)=>s+sub(i),0))}（未稅）\n可以接的話再跟我確認進場時間，謝謝！`;copy(t,$('#crewMsg'))};
+$('#copyTsv').onclick=()=>{const its=crewItems();copy(['項次\t工項\t單位\t數量\t單價\t小計\t備註'].concat(its.map((i,k)=>[k+1,i.name,i.unit,i.qty,i.price,sub(i),i.note].join('\t'))).join('\n'),$('#crewMsg'))};
+
+
+/* ---------- 單價庫 ---------- */
+function renderLib(){
+  const rg=RG();$('#rgForm').innerHTML=Object.keys(RGN).map(k=>`<div class="f"><label>${RGN[k]}</label><div class="u"><input data-rg="${k}" data-i="0" type="number" step="0.1" inputmode="decimal" value="${rg[k][0]}" aria-label="${RGN[k]}下限"><span>–</span><input data-rg="${k}" data-i="1" type="number" step="0.1" inputmode="decimal" value="${rg[k][1]}" aria-label="${RGN[k]}上限"><span>萬</span></div></div>`).join('');
+  $('#libWrap').innerHTML=TR.map(([t,n])=>{const its=lib().filter(x=>x.t===t);return `<div class="tw"><h3><span>${n}</span><span class="small mute">${its.length} 項</span></h3><div class="scroll"><table class="stack lib"><thead><tr><th>項目</th><th>單位</th><th>北部</th><th>中部</th><th>市場行情</th><th>備註</th><th></th></tr></thead><tbody>${its.map(x=>`<tr data-id="${esc(x.id)}"><td><input data-lf="name" value="${esc(x.name)}" style="min-width:220px"></td><td><input data-lf="unit" value="${esc(x.unit)}" style="width:60px;text-align:center"></td><td class="p"><input data-lp="N" type="number" step="any" inputmode="decimal" value="${price(x.id,'N')}"></td><td class="p"><input data-lp="C" type="number" step="any" inputmode="decimal" value="${price(x.id,'C')}"></td><td><input data-lf="r" value="${esc(x.r||'')}" placeholder="—" style="min-width:170px"></td><td><input data-lf="note" value="${esc(x.note||'')}" style="min-width:120px"></td><td><button class="x" data-ldel="${esc(x.id)}" aria-label="刪除${esc(x.name)}">✕</button></td></tr>`).join('')}</tbody></table></div></div>`}).join('');
+  $('#libNew').innerHTML=`<div class="f"><label for="ln_t">工種</label><select id="ln_t">${TR.map(([t,n])=>`<option value="${t}">${n}</option>`).join('')}</select></div><div class="f"><label for="ln_n">項目名稱</label><input id="ln_n"></div><div class="f"><label for="ln_u">單位</label><input id="ln_u" value="式"></div><div class="f"><label for="ln_N">北部單價</label><input id="ln_N" type="number" inputmode="decimal"></div><div class="f"><label for="ln_C">中部單價</label><input id="ln_C" type="number" inputmode="decimal"></div><div class="f"><label for="ln_r">市場行情</label><input id="ln_r"></div><div class="f"><label for="ln_note">備註</label><input id="ln_note"></div>`;
+}
+$('#rgForm').addEventListener('change',e=>{const k=e.target.dataset.rg;if(!k)return;PR.rg2=PR.rg2||{};const v=[...RG()[k]];v[+e.target.dataset.i]=+e.target.value||0;PR.rg2[k]=v;savePrices();summary()});
+$('#libWrap').addEventListener('change',e=>{
+  const tr=e.target.closest('tr[data-id]');if(!tr)return;const id=tr.dataset.id,f=e.target.dataset.lf,r=e.target.dataset.lp;
+  PR.ov[id]=PR.ov[id]||{};
+  if(r)PR.ov[id][r]=e.target.value===''?null:+e.target.value;
+  else if(f){if(f==='name'&&!e.target.value.trim()){e.target.value=L(id).name;return}PR.ov[id][f]=e.target.value}
+  savePrices();fillAddSel();
+});
+$('#libWrap').addEventListener('click',e=>{
+  const b=e.target.closest('[data-ldel]');if(!b)return;const id=b.dataset.ldel;
+  if(!b.dataset.sure){$$('#libWrap [data-sure]').forEach(x=>{delete x.dataset.sure;x.textContent='✕'});b.dataset.sure=1;b.textContent='確認刪除';return}
+  if(PR.custom.some(c=>c.id===id))PR.custom=PR.custom.filter(c=>c.id!==id);else{PR.del=PR.del||[];PR.del.push(id)}
+  delete PR.ov[id];savePrices();renderLib();fillAddSel();
+});
+$('#libAdd').onclick=()=>{const n=$('#ln_n').value.trim();if(!n){$('#ln_n').focus();return}const N=+$('#ln_N').value||0;PR.custom.push({id:'c_'+uid(),t:$('#ln_t').value,name:n,unit:$('#ln_u').value||'式',N,C:+$('#ln_C').value||N,r:$('#ln_r').value,note:$('#ln_note').value});savePrices();renderLib();fillAddSel()};
+$('#libReset').onclick=()=>{const b=$('#libReset');if(b.dataset.sure){PR={ov:{},custom:PR.custom,del:[],rg2:PR.rg2};savePrices();renderLib();b.textContent='還原預設';delete b.dataset.sure}else{b.dataset.sure=1;b.textContent='再按一次確認：預設項目的名稱、單價會復原，刪掉的預設項目會回來（自訂項目保留）'}};
+
+/* ---------- 儲存 ---------- */
+let db=null,cases=[];
+async function savePrices(){LS.set('gabo-prices',PR);const ls=$('#libSt');if(ls)ls.textContent='已儲存 '+new Date().toTimeString().slice(0,5);if(db){try{await db.doc('costConfig/prices').set(JSON.parse(JSON.stringify(PR)));st('單價庫已同步')}catch(e){st('單價庫只存在本機（同步失敗）')}}else st('單價庫已存在本機')}
+let tm=null;function touch(){E.updated=today();LS.set('gabo-draft',E);clearTimeout(tm);tm=setTimeout(()=>{summary()},50)}
+function st(t){$('#saveSt').textContent=t}
+async function listCases(){
+  if(db){try{const s=await db.collection('costEstimates').get();cases=s.docs.map(d=>d.data()).filter(Boolean)}catch(e){st('案件讀取失敗，顯示本機資料');cases=LS.get('gabo-cases',[])}}else cases=LS.get('gabo-cases',[]);
+  cases.sort((x,y)=>String(y.updated).localeCompare(String(x.updated)));renderCases();
+}
+function renderCases(){
+  $('#casesNote').textContent=db?'存在公司的 Firebase，登入的成員都看得到同一份。':'目前存在這台電腦的瀏覽器；用備份功能可搬到別台。';
+  $('#caseList').innerHTML=cases.length?`<div class="scroll"><table class="stack"><thead><tr><th>案名</th><th>地區</th><th class="n">坪數</th><th class="n">成本</th><th>更新</th><th></th></tr></thead><tbody>${cases.map(c=>{const t=(c.items||[]).filter(i=>i.st!=='no').reduce((s,i)=>s+sub(i),0);return `<tr${c.id===E.id?' style="font-weight:700"':''}><td>${esc(c.a&&c.a.name||'未命名')}</td><td>${c.a&&c.a.region==='C'?'中部':'北部'}</td><td class="n">${esc(c.a&&c.a.ping)}</td><td class="n">${fmt(t)}</td><td>${esc(c.updated)}</td><td><button data-open="${esc(c.id)}">開啟</button> <button class="x" data-cdel="${esc(c.id)}">刪除</button></td></tr>`}).join('')}</tbody></table></div>`:'<div class="ck"><span></span><div>還沒有存檔的案件。</div><span></span></div>';
+}
+async function saveCase(){
+  E.updated=today();E.sample=false;const doc=JSON.parse(JSON.stringify(E));
+  if(db){try{await db.doc('costEstimates/'+E.id).set(doc);st('已儲存：'+(E.a.name||'未命名'))}catch(e){st('儲存失敗，已存本機');const l=LS.get('gabo-cases',[]).filter(c=>c.id!==E.id);l.push(doc);LS.set('gabo-cases',l)}}
+  else{const l=LS.get('gabo-cases',[]).filter(c=>c.id!==E.id);l.push(doc);LS.set('gabo-cases',l);st('已存在本機')}
+  LS.set('gabo-draft',E);listCases();
+}
+$('#saveCase').onclick=saveCase;
+$('#dupCase').onclick=()=>{E=JSON.parse(JSON.stringify(E));E.id=uid();E.a.name=(E.a.name||'未命名')+'（副本）';E.created=today();saveCase();renderAll()};
+$('#newCase').onclick=()=>{E=newEst();touch();renderAll();location.hash='q'};
+$('#caseList').addEventListener('click',async e=>{
+  const o=e.target.dataset.open,d=e.target.dataset.cdel;
+  if(o){const c=cases.find(x=>x.id===o);if(c){E=JSON.parse(JSON.stringify(c));E.a={...DEF_A,...E.a};touch();renderAll();location.hash='items'}}
+  if(d){if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='確認刪除';return}
+    if(db){try{await db.doc('costEstimates/'+d).delete()}catch(er){st('刪除失敗')}}else LS.set('gabo-cases',LS.get('gabo-cases',[]).filter(c=>c.id!==d));listCases()}
+});
+$('#expBtn').onclick=()=>copy(JSON.stringify(E),$('#casesNote'));
+$('#impBtn').onclick=()=>{try{const o=JSON.parse($('#impTxt').value);if(!o.a||!o.items)throw 0;E=o;E.a={...DEF_A,...E.a};touch();renderAll();$('#impTxt').value='';st('已還原，記得按儲存')}catch(e){st('備份格式不正確')}};
+
+/* ---------- 讀數 ---------- */
+function summary(){
+  const a=A(),t=total();
+  $('#rName').textContent=a.name||'未命名案件';$('#rReg').textContent=REG()==='N'?'北部':'中部';
+  $('#rTotal').textContent=fmt(t);$('#rPing').textContent=+a.ping>0&&t?fmt(t/a.ping)+' /坪':'—';
+  $('#rTbd').textContent=E.items.filter(i=>i.st==='tbd').length;
+  const R=checks(),ne=R.filter(c=>c.sev==='err').length,nw=R.filter(c=>c.sev==='warn').length;
+  $('#rChk').textContent=ne+' / '+nw;const b=$('#tabErr');b.hidden=!ne;b.textContent=ne;
+  const g=byTrade(live()).map(([k,its])=>[k,its.reduce((s,i)=>s+sub(i),0)]).filter(x=>x[1]>0);
+  $('#scale').innerHTML=t?g.map(([k,v])=>`<div style="flex:0 0 ${(v/t*100).toFixed(2)}%;background:${TC[k]}" title="${TN[k]} ${fmt(v)}（${(v/t*100).toFixed(0)}%）">${v/t>.06?`<span>${TN[k]} ${(v/t*100).toFixed(0)}%</span>`:''}</div>`).join(''):'<div style="flex:1;background:#2a2c30"><span style="color:#9a9fa6;font-weight:400">尚無工項</span></div>';
+  const v=(location.hash||'#q').slice(1);if(v==='check')renderCheck();if(v==='crew')renderCrew();
+}
+function renderAll(){renderQ();renderItems();fillAddSel();summary();route()}
+function route(){
+  const v=(location.hash||'#q').slice(1),ok=['q','items','check','crew','lib','cases'].includes(v)?v:'q';
+  $$('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+ok));$$('#tabs a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+ok));
+  if(ok==='items'){renderItems();fillAddSel()}if(ok==='check')renderCheck();if(ok==='crew')renderCrew();if(ok==='lib')renderLib();if(ok==='cases')renderCases();
+}
+addEventListener('hashchange',route);
+
+if(E.sample&&E.pv!==2){E.items=gen(E.a);E.pv=2;LS.set('gabo-draft',E)}
+renderAll();st('本機模式');listCases();
+
+{
+  const PEP="#gb";
+  const keyOf=n=>[...new TextEncoder().encode(n.trim().toLowerCase())].map(b=>b.toString(16).padStart(2,"0")).join("");
+  const authMsg=e=>{const c=e&&e.code||"";
+    if(["nouser","auth/invalid-credential","auth/wrong-password","auth/user-not-found","auth/invalid-login-credentials"].includes(c))return "用戶名稱或密碼錯誤。";
+    if(c==="auth/too-many-requests")return "嘗試次數太多，請稍後再試。";
+    if(c==="auth/network-request-failed")return "網路連線失敗。";
+    if(c==="permission-denied")return "沒有權限：資料庫規則還沒加入成本估算。";
+    if(c==="disabled")return "這個帳號已停用，請找管理員。";
+    return "發生錯誤："+(c||"請再試一次")};
+  const showLogin=m=>{$('#login').hidden=false;$('#outBtn').hidden=true;$('#l_err').textContent=m||'';$('#l_btn').disabled=false};
+  async function enter(u){
+    const fs=firebase.firestore();
+    try{const m=await fs.collection('members').doc(u.uid).get();
+      if(!m.exists||!m.data().active||m.data().replaced){await firebase.auth().signOut();showLogin(authMsg({code:'disabled'}));return}
+    }catch(e){await firebase.auth().signOut();showLogin(authMsg(e));return}
+    $('#login').hidden=true;$('#outBtn').hidden=false;db=fs;st('連線中…');
+    try{const s=await db.doc('costConfig/prices').get();st('已同步');
+      if(s.exists&&!s.metadata.fromCache){const d=s.data();PR={ov:{...(d.ov||{})},custom:[...(d.custom||[])],del:[...(d.del||[])],rg2:d.rg2||undefined};LS.set('gabo-prices',PR);fillAddSel();renderAll()}
+      listCases();
+    }catch(e){st(authMsg(e));db=null}
+  }
+  try{
+    if(!window.firebase)throw 0;
+    firebase.initializeApp(FIREBASE_CONFIG);
+    firebase.auth().onAuthStateChanged(u=>{if(u)enter(u);else{db=null;showLogin('')}});
+    $('#lform').addEventListener('submit',async e=>{e.preventDefault();
+      const name=$('#l_name').value.trim(),pw=$('#l_pw').value;if(!name||!pw)return;
+      $('#l_btn').disabled=true;$('#l_err').textContent='登入中…';
+      try{const lg=await firebase.firestore().collection('logins').doc(keyOf(name)).get();
+        if(!lg.exists)throw {code:'nouser'};
+        await firebase.auth().signInWithEmailAndPassword(lg.data().email,pw+PEP)}
+      catch(x){$('#l_btn').disabled=false;$('#l_err').textContent=authMsg(x)}});
+    $('#outBtn').addEventListener('click',()=>firebase.auth().signOut());
+  }catch(e){$('#l_err').textContent='連不到伺服器，請檢查網路後重新整理。'}
+}
+}
+</script>
+</body>
+</html>
